@@ -1,0 +1,20 @@
+{
+    "dataset" : "inbound/HealthCare/Gold-DataSet/health-care-members-claims-gold-1k.csv",
+    "validator_mode" : "file-validator",
+    "test_cases": [
+        {
+          "id": "tc_001",
+          "name": "R01",
+          "description": "Finance Recon",
+          "severity": "error",
+          "sql": "select count(*) as invalid_records from dataset\nwhere (billed_amount + paid_amount + copay + deductible + oop_amount) > 1000000"
+        },
+        {
+          "id": "tc_002",
+          "name": "R02",
+          "description": "Source System to Group Relationship",
+          "severity": "error",
+          "sql": "select * from dataset where \n( case when source_system ='HMO' and left(group_id,1) = 'H' then 'Y'\n       when source_system ='PPO' and left(group_id,1) = 'P' then 'Y'\n       when source_system ='SRC' and left(group_id,1) = 'G' then 'Y'\n       else 'N'\nend ) = 'Y'"
+        }
+      ]
+}
