@@ -1,0 +1,188 @@
+-- VAL_001: Ensures no NULL or blank values exist in the ClaimID column, which is a mandatory NOT NULL primary key field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    _ingested_at,
+    _source_file,
+    'ClaimID is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE ClaimID IS NULL
+   OR TRIM(ClaimID) = '';
+
+
+-- VAL_002: Ensures no NULL or blank values exist in the PatientID column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    _ingested_at,
+    _source_file,
+    'PatientID is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE PatientID IS NULL
+   OR TRIM(PatientID) = '';
+
+
+-- VAL_003: Ensures no NULL or blank values exist in the ProviderID column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    ProviderID,
+    _ingested_at,
+    _source_file,
+    'ProviderID is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE ProviderID IS NULL
+   OR TRIM(ProviderID) = '';
+
+
+-- VAL_004: Ensures no NULL or blank values exist in the ClaimDate column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    ClaimDate,
+    _ingested_at,
+    _source_file,
+    'ClaimDate is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE ClaimDate IS NULL
+   OR TRIM(ClaimDate) = '';
+
+
+-- VAL_005: Ensures no NULL or blank values exist in the ServiceDate column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    ServiceDate,
+    _ingested_at,
+    _source_file,
+    'ServiceDate is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE ServiceDate IS NULL
+   OR TRIM(ServiceDate) = '';
+
+
+-- VAL_006: Ensures no NULL or blank values exist in the FirstName column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    FirstName,
+    _ingested_at,
+    _source_file,
+    'FirstName is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE FirstName IS NULL
+   OR TRIM(FirstName) = '';
+
+
+-- VAL_007: Ensures no NULL or blank values exist in the LastName column, which is a mandatory NOT NULL field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    LastName,
+    _ingested_at,
+    _source_file,
+    'LastName is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE LastName IS NULL
+   OR TRIM(LastName) = '';
+
+
+-- VAL_008: Detects NULL or blank EmailAddress values. Although EmailAddress is nullable in the DDL, this check surfaces missing values for data quality monitoring and downstream enrichment pipelines.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    EmailAddress,
+    _ingested_at,
+    _source_file,
+    'EmailAddress is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE EmailAddress IS NULL
+   OR TRIM(EmailAddress) = '';
+
+
+-- VAL_009: Ensures no NULL or blank values exist in the SSN column, which is a mandatory NOT NULL PII field required for patient identity resolution.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    SSN,
+    _ingested_at,
+    _source_file,
+    'SSN is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE SSN IS NULL
+   OR TRIM(SSN) = '';
+
+
+-- VAL_010: Ensures no NULL or blank values exist in the ClaimAmount column, which is a mandatory NOT NULL financial field.
+-- Type: null_check | Expected: 0 rows
+SELECT
+    ClaimID,
+    PatientID,
+    ClaimAmount,
+    _ingested_at,
+    _source_file,
+    'ClaimAmount is NULL or blank' AS failure_reason
+FROM raw_healthcare_claims
+WHERE ClaimAmount IS NULL
+   OR TRIM(ClaimAmount) = '';
+
+
+-- VAL_011: Detects duplicate ClaimID values in the target table. Each ClaimID must be unique to ensure idempotent ingestion and prevent double-counting of claims in downstream Silver/Gold layers.
+-- Type: uniqueness | Expected: 0 rows
+SELECT
+    ClaimID,
+    COUNT(*)                          AS duplicate_count,
+    MIN(_ingested_at)                 AS first_ingested_at,
+    MAX(_ingested_at)                 AS last_ingested_at,
+    LISTAGG(DISTINCT _source_file, ', ')
+        WITHIN GROUP (ORDER BY _source_file) AS source_files,
+    'Duplicate ClaimID detected'      AS failure_reason
+FROM raw_healthcare_claims
+GROUP BY ClaimID
+HAVING COUNT(*) > 1
+ORDER BY duplicate_count DESC;
+
+
+-- VAL_012: Compares the total row count loaded into the target table against the expected source file row count stored in a control/audit table. Returns a row when counts diverge, indicating a partial or duplicate load. Update the :expected_source_row_count binding variable or subquery to reflect your pipeline control table.
+-- Type: row_count | Expected: 0 rows — target row count must equal source row count
+WITH source_count AS (
+    -- Replace this static placeholder with your actual pipeline control/audit table query.
+    -- Example: SELECT row_count AS expected_rows FROM pipeline_control.load_audit
+    --          WHERE table_name = 'raw_healthcare_claims'
+    --          AND load_status = 'COMPLETED'
+    --          ORDER BY load_timestamp DESC LIMIT 1
+    SELECT 0 AS expected_rows  -- <<< REPLACE WITH ACTUAL SOURCE ROW COUNT OR CONTROL TABLE REFERENCE
+),
+target_count AS (
+    SELECT COUNT(*) AS actual_rows
+    FROM raw_healthcare_claims
+),
+reconciliation AS (
+    SELECT
+        s.expected_rows,
+        t.actual_rows,
+        t.actual_rows - s.expected_rows                          AS row_difference,
+        IFF(s.expected_rows = 0, NULL,
+            ROUND((t.actual_rows - s.expected_rows)
+                  / NULLIF(s.expected_rows, 0) * 100, 4))        AS pct_difference,
+        IFF(s.expected_rows <> t.actual_rows,
+            'Row count mismatch: expected ' || s.expected_rows
+            || ' but found ' || t.actual_rows,
+            NULL)                                                 AS failure_reason
+    FROM source_count s
+    CROSS JOIN target_count t
+)
+SELECT
+    expected_rows,
+    actual_rows,
+    row_difference,
+    pct_difference,
+    failure_reason
+FROM reconciliation
+WHERE expected_rows <> actual_rows;
