@@ -5,107 +5,107 @@
     {
       "id": "tc_001",
       "name": "VAL_001",
-      "description": "Ensures member_first_name is never NULL or blank. Required for member identity and downstream correspondence.",
+      "description": "Ensures no NULL or blank values exist in the member_first_name column.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    member_first_name,\n    'member_first_name is NULL or blank' AS failure_reason\nFROM dataset\nWHERE member_first_name IS NULL\n   OR TRIM(member_first_name) = ''"
+      "sql": "SELECT claim_id, member_first_name\nFROM dataset\nWHERE member_first_name IS NULL OR TRIM(CAST(member_first_name AS VARCHAR)) = ''"
     },
     {
       "id": "tc_002",
       "name": "VAL_002",
-      "description": "Ensures member_last_name is never NULL or blank. Required for member identity resolution.",
+      "description": "Ensures no NULL or blank values exist in the member_last_name column.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    member_last_name,\n    'member_last_name is NULL or blank' AS failure_reason\nFROM dataset\nWHERE member_last_name IS NULL\n   OR TRIM(member_last_name) = ''"
+      "sql": "SELECT claim_id, member_last_name\nFROM dataset\nWHERE member_last_name IS NULL OR TRIM(CAST(member_last_name AS VARCHAR)) = ''"
     },
     {
       "id": "tc_003",
       "name": "VAL_003",
-      "description": "Ensures claim_id is never NULL or blank. Primary key field \u2014 each claim must have a unique identifier.",
+      "description": "Ensures no NULL or blank values exist in the claim_id column.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    'claim_id is NULL or blank' AS failure_reason\nFROM dataset\nWHERE claim_id IS NULL\n   OR TRIM(claim_id) = ''"
+      "sql": "SELECT member_first_name, member_last_name, claim_id\nFROM dataset\nWHERE claim_id IS NULL OR TRIM(CAST(claim_id AS VARCHAR)) = ''"
     },
     {
       "id": "tc_004",
       "name": "VAL_004",
-      "description": "Ensures source_system is never NULL or blank. Required for LOB routing and group_id prefix validation.",
+      "description": "Ensures no NULL values exist in the billed_amount column.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    source_system,\n    'source_system is NULL or blank' AS failure_reason\nFROM dataset\nWHERE source_system IS NULL\n   OR TRIM(source_system) = ''"
+      "sql": "SELECT claim_id, billed_amount\nFROM dataset\nWHERE billed_amount IS NULL"
     },
     {
       "id": "tc_005",
       "name": "VAL_005",
-      "description": "Ensures billed_amount is never NULL or blank. Core financial field required for all downstream aggregations.",
+      "description": "Ensures no NULL or blank values exist in the lob_indicator column.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    billed_amount,\n    'billed_amount is NULL or blank' AS failure_reason\nFROM dataset\nWHERE billed_amount IS NULL\n   OR TRIM(CAST(billed_amount AS VARCHAR)) = ''"
+      "sql": "SELECT claim_id, lob_indicator\nFROM dataset\nWHERE lob_indicator IS NULL OR TRIM(CAST(lob_indicator AS VARCHAR)) = ''"
     },
     {
       "id": "tc_006",
       "name": "VAL_006",
-      "description": "Detects duplicate claim_id values. Each claim must be unique to prevent double-counting in Gold layer aggregations.",
+      "description": "Ensures claim_id values are unique across all records.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    COUNT(*) AS duplicate_count,\n    'Duplicate claim_id detected' AS failure_reason\nFROM dataset\nGROUP BY claim_id\nHAVING COUNT(*) > 1\nORDER BY duplicate_count DESC"
+      "sql": "SELECT claim_id, COUNT(*) AS duplicate_count\nFROM dataset\nGROUP BY claim_id\nHAVING COUNT(*) > 1"
     },
     {
       "id": "tc_007",
       "name": "VAL_007",
-      "description": "Validates source_system against the known set of values (HMO, PPO, SRC). Any other value indicates a feed issue or unmapped source.",
+      "description": "Ensures lob_indicator contains only known allowed values.",
       "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    source_system,\n    'source_system not in allowed set (HMO, PPO, SRC)' AS failure_reason\nFROM dataset\nWHERE source_system NOT IN ('HMO', 'PPO', 'SRC')"
+      "sql": "SELECT claim_id, lob_indicator\nFROM dataset\nWHERE lob_indicator NOT IN ('V', 'R', 'I', 'M', 'D')"
     },
     {
       "id": "tc_008",
       "name": "VAL_008",
-      "description": "Validates lob_indicator against the four known lines of business (V=Vision, R=Rx, D=Dental, M=Medical). Blank or unknown values break LOB-level reporting.",
+      "description": "Ensures source_system contains only recognised system codes.",
       "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    lob_indicator,\n    'lob_indicator not in allowed set (V, R, D, M)' AS failure_reason\nFROM dataset\nWHERE lob_indicator NOT IN ('V', 'R', 'D', 'M')"
+      "sql": "SELECT claim_id, source_system\nFROM dataset\nWHERE source_system NOT IN ('SRC', 'SRCB', 'SRCC', 'SRCD')"
     },
     {
       "id": "tc_009",
       "name": "VAL_009",
-      "description": "Enforces the source_system to group_id prefix relationship. HMO groups start with H, PPO with P, SRC with G. Mismatches indicate cross-feed contamination or a mapping error.",
+      "description": "Ensures every group_id starts with the letter G followed by 8 digits.",
       "severity": "error",
-      "sql": "SELECT\n    claim_id,\n    source_system,\n    group_id,\n    'source_system and group_id prefix are mismatched' AS failure_reason\nFROM dataset\nWHERE source_system IS NOT NULL\n  AND group_id IS NOT NULL\n  AND NOT (\n      (source_system = 'HMO' AND LEFT(group_id, 1) = 'H')\n   OR (source_system = 'PPO' AND LEFT(group_id, 1) = 'P')\n   OR (source_system = 'SRC' AND LEFT(group_id, 1) = 'G')\n  )"
+      "sql": "SELECT claim_id, group_id\nFROM dataset\nWHERE group_id IS NOT NULL\n  AND NOT REGEXP_MATCHES(CAST(group_id AS VARCHAR), '^G\\d{8}$')"
     },
     {
       "id": "tc_010",
       "name": "VAL_010",
-      "description": "Ensures billed_amount is a positive number. Zero or negative billed amounts are invalid for Gold layer claims.",
+      "description": "Ensures member age is within a plausible range (1 to 120).",
       "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    billed_amount,\n    'billed_amount must be greater than 0' AS failure_reason\nFROM dataset\nWHERE billed_amount IS NOT NULL\n  AND CAST(billed_amount AS DOUBLE) <= 0"
+      "sql": "SELECT claim_id, age\nFROM dataset\nWHERE age IS NOT NULL\n  AND (CAST(age AS INTEGER) < 1 OR CAST(age AS INTEGER) > 120)"
     },
     {
       "id": "tc_011",
       "name": "VAL_011",
-      "description": "Ensures paid_amount does not exceed billed_amount. Overpayment relative to billed is a financial integrity violation.",
+      "description": "Ensures billed_amount is a positive value greater than zero.",
       "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    billed_amount,\n    paid_amount,\n    'paid_amount exceeds billed_amount' AS failure_reason\nFROM dataset\nWHERE billed_amount IS NOT NULL\n  AND paid_amount IS NOT NULL\n  AND CAST(paid_amount AS DOUBLE) > CAST(billed_amount AS DOUBLE)"
+      "sql": "SELECT claim_id, billed_amount\nFROM dataset\nWHERE billed_amount IS NOT NULL\n  AND CAST(billed_amount AS DOUBLE) <= 0"
     },
     {
       "id": "tc_012",
       "name": "VAL_012",
-      "description": "Validates member age is between 0 and 120. Values outside this range indicate a date_of_birth data error or bad age derivation.",
+      "description": "Ensures paid_amount is non-negative and does not exceed billed_amount.",
       "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    age,\n    date_of_birth,\n    'age is outside valid range (0-120)' AS failure_reason\nFROM dataset\nWHERE age IS NOT NULL\n  AND (CAST(age AS INTEGER) < 0 OR CAST(age AS INTEGER) > 120)"
+      "sql": "SELECT claim_id, billed_amount, paid_amount\nFROM dataset\nWHERE paid_amount IS NOT NULL\n  AND billed_amount IS NOT NULL\n  AND (CAST(paid_amount AS DOUBLE) < 0 OR CAST(paid_amount AS DOUBLE) > CAST(billed_amount AS DOUBLE) + 0.01)"
     },
     {
       "id": "tc_013",
       "name": "VAL_013",
-      "description": "Validates coverage_start_date is on or before coverage_end_date. Start after end indicates a feed error or bad date transformation.",
-      "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    coverage_start_date,\n    coverage_end_date,\n    'coverage_start_date is after coverage_end_date' AS failure_reason\nFROM dataset\nWHERE coverage_start_date IS NOT NULL\n  AND coverage_end_date IS NOT NULL\n  AND coverage_start_date > coverage_end_date"
+      "description": "Ensures coverage_start_date is not after coverage_end_date.",
+      "severity": "error",
+      "sql": "SELECT claim_id, coverage_start_date, coverage_end_date\nFROM dataset\nWHERE coverage_start_date IS NOT NULL\n  AND coverage_end_date IS NOT NULL\n  AND coverage_start_date > coverage_end_date"
     },
     {
       "id": "tc_014",
       "name": "VAL_014",
-      "description": "Validates incurred_date is on or before paid_date. A claim cannot be paid before it is incurred.",
-      "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    incurred_date,\n    paid_date,\n    'incurred_date is after paid_date' AS failure_reason\nFROM dataset\nWHERE incurred_date IS NOT NULL\n  AND paid_date IS NOT NULL\n  AND incurred_date > paid_date"
+      "description": "Ensures incurred_date is not after paid_date.",
+      "severity": "error",
+      "sql": "SELECT claim_id, incurred_date, paid_date\nFROM dataset\nWHERE incurred_date IS NOT NULL\n  AND paid_date IS NOT NULL\n  AND incurred_date > paid_date"
     },
     {
       "id": "tc_015",
       "name": "VAL_015",
-      "description": "Financial reconciliation check. The Financial Sum column must equal billed_amount + paid_amount + copay + deductible + oop_amount. Any mismatch indicates a transformation or rounding error in the Gold layer ETL.",
-      "severity": "warning",
-      "sql": "SELECT\n    claim_id,\n    billed_amount,\n    paid_amount,\n    copay,\n    deductible,\n    oop_amount,\n    \"Financial Sum\",\n    ROUND(CAST(billed_amount AS DOUBLE) + CAST(paid_amount AS DOUBLE) + CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE) + CAST(oop_amount AS DOUBLE), 2) AS calculated_sum,\n    'Financial Sum does not match component total' AS failure_reason\nFROM dataset\nWHERE ABS(\n    CAST(\"Financial Sum\" AS DOUBLE) -\n    (CAST(billed_amount AS DOUBLE) + CAST(paid_amount AS DOUBLE) + CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE) + CAST(oop_amount AS DOUBLE))\n) > 0.01"
+      "description": "Ensures oop_amount equals the sum of copay and deductible (patient cost-sharing reconciliation).",
+      "severity": "error",
+      "sql": "SELECT claim_id,\n    copay,\n    deductible,\n    oop_amount,\n    ROUND(CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE), 2) AS expected_oop,\n    'oop_amount does not reconcile with copay + deductible' AS failure_reason\nFROM dataset\nWHERE copay IS NOT NULL\n  AND deductible IS NOT NULL\n  AND oop_amount IS NOT NULL\n  AND ABS(\n      CAST(oop_amount AS DOUBLE) -\n      (CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE))\n  ) > 0.01"
     }
   ]
 }
