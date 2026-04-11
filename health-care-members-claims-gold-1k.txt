@@ -1,182 +1,110 @@
--- VAL_001: Ensures member_first_name is never NULL or blank. Required for member identity and downstream correspondence.
+-- VAL_001: Ensures no NULL or blank values exist in the member_first_name column.
 -- Type: null_check | Expected: 0 rows
-SELECT
-    claim_id,
-    member_first_name,
-    'member_first_name is NULL or blank' AS failure_reason
+SELECT claim_id, member_first_name
 FROM dataset
-WHERE member_first_name IS NULL
-   OR TRIM(member_first_name) = '';
+WHERE member_first_name IS NULL OR TRIM(CAST(member_first_name AS VARCHAR)) = '';
 
-
--- VAL_002: Ensures member_last_name is never NULL or blank. Required for member identity resolution.
+-- VAL_002: Ensures no NULL or blank values exist in the member_last_name column.
 -- Type: null_check | Expected: 0 rows
-SELECT
-    claim_id,
-    member_last_name,
-    'member_last_name is NULL or blank' AS failure_reason
+SELECT claim_id, member_last_name
 FROM dataset
-WHERE member_last_name IS NULL
-   OR TRIM(member_last_name) = '';
+WHERE member_last_name IS NULL OR TRIM(CAST(member_last_name AS VARCHAR)) = '';
 
-
--- VAL_003: Ensures claim_id is never NULL or blank. Primary key field — each claim must have a unique identifier.
+-- VAL_003: Ensures no NULL or blank values exist in the claim_id column.
 -- Type: null_check | Expected: 0 rows
-SELECT
-    claim_id,
-    'claim_id is NULL or blank' AS failure_reason
+SELECT member_first_name, member_last_name, claim_id
 FROM dataset
-WHERE claim_id IS NULL
-   OR TRIM(claim_id) = '';
+WHERE claim_id IS NULL OR TRIM(CAST(claim_id AS VARCHAR)) = '';
 
-
--- VAL_004: Ensures source_system is never NULL or blank. Required for LOB routing and group_id prefix validation.
+-- VAL_004: Ensures no NULL values exist in the billed_amount column.
 -- Type: null_check | Expected: 0 rows
-SELECT
-    claim_id,
-    source_system,
-    'source_system is NULL or blank' AS failure_reason
+SELECT claim_id, billed_amount
 FROM dataset
-WHERE source_system IS NULL
-   OR TRIM(source_system) = '';
+WHERE billed_amount IS NULL;
 
-
--- VAL_005: Ensures billed_amount is never NULL or blank. Core financial field required for all downstream aggregations.
+-- VAL_005: Ensures no NULL or blank values exist in the lob_indicator column.
 -- Type: null_check | Expected: 0 rows
-SELECT
-    claim_id,
-    billed_amount,
-    'billed_amount is NULL or blank' AS failure_reason
+SELECT claim_id, lob_indicator
 FROM dataset
-WHERE billed_amount IS NULL
-   OR TRIM(CAST(billed_amount AS VARCHAR)) = '';
+WHERE lob_indicator IS NULL OR TRIM(CAST(lob_indicator AS VARCHAR)) = '';
 
-
--- VAL_006: Detects duplicate claim_id values. Each claim must be unique to prevent double-counting in Gold layer aggregations.
+-- VAL_006: Ensures claim_id values are unique across all records.
 -- Type: uniqueness | Expected: 0 rows
-SELECT
-    claim_id,
-    COUNT(*) AS duplicate_count,
-    'Duplicate claim_id detected' AS failure_reason
+SELECT claim_id, COUNT(*) AS duplicate_count
 FROM dataset
 GROUP BY claim_id
-HAVING COUNT(*) > 1
-ORDER BY duplicate_count DESC;
+HAVING COUNT(*) > 1;
 
-
--- VAL_007: Validates source_system against the known set of values (HMO, PPO, SRC). Any other value indicates a feed issue or unmapped source.
+-- VAL_007: Ensures lob_indicator contains only known allowed values.
 -- Type: format_check | Expected: 0 rows
-SELECT
-    claim_id,
-    source_system,
-    'source_system not in allowed set (HMO, PPO, SRC)' AS failure_reason
+SELECT claim_id, lob_indicator
 FROM dataset
-WHERE source_system NOT IN ('HMO', 'PPO', 'SRC');
+WHERE lob_indicator NOT IN ('V', 'R', 'I', 'M', 'D');
 
-
--- VAL_008: Validates lob_indicator against the four known lines of business (V=Vision, R=Rx, D=Dental, M=Medical). Blank or unknown values break LOB-level reporting.
+-- VAL_008: Ensures source_system contains only recognised system codes.
 -- Type: format_check | Expected: 0 rows
-SELECT
-    claim_id,
-    lob_indicator,
-    'lob_indicator not in allowed set (V, R, D, M)' AS failure_reason
+SELECT claim_id, source_system
 FROM dataset
-WHERE lob_indicator NOT IN ('V', 'R', 'D', 'M');
+WHERE source_system NOT IN ('SRC', 'SRCB', 'SRCC', 'SRCD');
 
-
--- VAL_009: Enforces the source_system to group_id prefix relationship. HMO groups start with H, PPO with P, SRC with G. Mismatches indicate cross-feed contamination or a mapping error.
+-- VAL_009: Ensures every group_id starts with the letter G followed by 8 digits.
 -- Type: referential_integrity | Expected: 0 rows
-SELECT
-    claim_id,
-    source_system,
-    group_id,
-    'source_system and group_id prefix are mismatched' AS failure_reason
+SELECT claim_id, group_id
 FROM dataset
-WHERE source_system IS NOT NULL
-  AND group_id IS NOT NULL
-  AND NOT (
-      (source_system = 'HMO' AND LEFT(group_id, 1) = 'H')
-   OR (source_system = 'PPO' AND LEFT(group_id, 1) = 'P')
-   OR (source_system = 'SRC' AND LEFT(group_id, 1) = 'G')
-  );
+WHERE group_id IS NOT NULL
+  AND NOT REGEXP_MATCHES(CAST(group_id AS VARCHAR), '^G\d{8}$');
 
-
--- VAL_010: Ensures billed_amount is a positive number. Zero or negative billed amounts are invalid for Gold layer claims.
+-- VAL_010: Ensures member age is within a plausible range (1 to 120).
 -- Type: range_check | Expected: 0 rows
-SELECT
-    claim_id,
-    billed_amount,
-    'billed_amount must be greater than 0' AS failure_reason
+SELECT claim_id, age
+FROM dataset
+WHERE age IS NOT NULL
+  AND (CAST(age AS INTEGER) < 1 OR CAST(age AS INTEGER) > 120);
+
+-- VAL_011: Ensures billed_amount is a positive value greater than zero.
+-- Type: range_check | Expected: 0 rows
+SELECT claim_id, billed_amount
 FROM dataset
 WHERE billed_amount IS NOT NULL
   AND CAST(billed_amount AS DOUBLE) <= 0;
 
-
--- VAL_011: Ensures paid_amount does not exceed billed_amount. Overpayment relative to billed is a financial integrity violation.
+-- VAL_012: Ensures paid_amount is non-negative and does not exceed billed_amount.
 -- Type: range_check | Expected: 0 rows
-SELECT
-    claim_id,
-    billed_amount,
-    paid_amount,
-    'paid_amount exceeds billed_amount' AS failure_reason
+SELECT claim_id, billed_amount, paid_amount
 FROM dataset
-WHERE billed_amount IS NOT NULL
-  AND paid_amount IS NOT NULL
-  AND CAST(paid_amount AS DOUBLE) > CAST(billed_amount AS DOUBLE);
+WHERE paid_amount IS NOT NULL
+  AND billed_amount IS NOT NULL
+  AND (CAST(paid_amount AS DOUBLE) < 0 OR CAST(paid_amount AS DOUBLE) > CAST(billed_amount AS DOUBLE) + 0.01);
 
-
--- VAL_012: Validates member age is between 0 and 120. Values outside this range indicate a date_of_birth data error or bad age derivation.
--- Type: range_check | Expected: 0 rows
-SELECT
-    claim_id,
-    age,
-    date_of_birth,
-    'age is outside valid range (0-120)' AS failure_reason
-FROM dataset
-WHERE age IS NOT NULL
-  AND (CAST(age AS INTEGER) < 0 OR CAST(age AS INTEGER) > 120);
-
-
--- VAL_013: Validates coverage_start_date is on or before coverage_end_date. Start after end indicates a feed error or bad date transformation.
--- Type: range_check | Expected: 0 rows
-SELECT
-    claim_id,
-    coverage_start_date,
-    coverage_end_date,
-    'coverage_start_date is after coverage_end_date' AS failure_reason
+-- VAL_013: Ensures coverage_start_date is not after coverage_end_date.
+-- Type: completeness | Expected: 0 rows
+SELECT claim_id, coverage_start_date, coverage_end_date
 FROM dataset
 WHERE coverage_start_date IS NOT NULL
   AND coverage_end_date IS NOT NULL
   AND coverage_start_date > coverage_end_date;
 
-
--- VAL_014: Validates incurred_date is on or before paid_date. A claim cannot be paid before it is incurred.
--- Type: range_check | Expected: 0 rows
-SELECT
-    claim_id,
-    incurred_date,
-    paid_date,
-    'incurred_date is after paid_date' AS failure_reason
+-- VAL_014: Ensures incurred_date is not after paid_date.
+-- Type: completeness | Expected: 0 rows
+SELECT claim_id, incurred_date, paid_date
 FROM dataset
 WHERE incurred_date IS NOT NULL
   AND paid_date IS NOT NULL
   AND incurred_date > paid_date;
 
-
--- VAL_015: Financial reconciliation check. The Financial Sum column must equal billed_amount + paid_amount + copay + deductible + oop_amount. Any mismatch indicates a transformation or rounding error in the Gold layer ETL.
--- Type: row_count | Expected: 0 rows
-SELECT
-    claim_id,
-    billed_amount,
-    paid_amount,
+-- VAL_015: Ensures oop_amount equals the sum of copay and deductible (patient cost-sharing reconciliation).
+-- Type: referential_integrity | Expected: 0 rows
+SELECT claim_id,
     copay,
     deductible,
     oop_amount,
-    "Financial Sum",
-    ROUND(CAST(billed_amount AS DOUBLE) + CAST(paid_amount AS DOUBLE) + CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE) + CAST(oop_amount AS DOUBLE), 2) AS calculated_sum,
-    'Financial Sum does not match component total' AS failure_reason
+    ROUND(CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE), 2) AS expected_oop,
+    'oop_amount does not reconcile with copay + deductible' AS failure_reason
 FROM dataset
-WHERE ABS(
-    CAST("Financial Sum" AS DOUBLE) -
-    (CAST(billed_amount AS DOUBLE) + CAST(paid_amount AS DOUBLE) + CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE) + CAST(oop_amount AS DOUBLE))
-) > 0.01;
+WHERE copay IS NOT NULL
+  AND deductible IS NOT NULL
+  AND oop_amount IS NOT NULL
+  AND ABS(
+      CAST(oop_amount AS DOUBLE) -
+      (CAST(copay AS DOUBLE) + CAST(deductible AS DOUBLE))
+  ) > 0.01;
